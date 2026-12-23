@@ -15,7 +15,12 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import type { PulseUpdate, UpdateKind, UpdateStatus } from '../types'
-import { formatDueChip, formatRelativeAge, getSubjectDotColor } from '../utils/grouping'
+import {
+  formatCompactOverdueLabel,
+  formatDueChip,
+  formatRelativeAge,
+  getSubjectDotColor,
+} from '../utils/grouping'
 
 export interface EditFieldsPayload {
   title: string
@@ -35,6 +40,7 @@ interface UpdateRowProps {
   isDragging?: boolean
   isDropTarget?: boolean
   draggableEnabled?: boolean
+  isPhone?: boolean
   forceEditTrigger?: number
   onStatusChange: (id: string, nextStatus: UpdateStatus) => void
   onAcknowledge: (id: string) => void
@@ -90,6 +96,7 @@ export function UpdateRow({
   isDragging = false,
   isDropTarget = false,
   draggableEnabled = false,
+  isPhone = false,
   forceEditTrigger = 0,
   onStatusChange,
   onAcknowledge,
@@ -146,6 +153,8 @@ export function UpdateRow({
   const isUrgent = Boolean(item.is_urgent) && !isPastOrDone
   const showUrgentBadge = isUrgent && item.lifecycle !== 'overdue' && item.lifecycle !== 'today'
   const dueChip = formatDueChip(item, timezone)
+  const compactOverdue = isPhone && isOverdue ? formatCompactOverdueLabel(item, timezone) : null
+  const showRightDueChip = Boolean(dueChip && !(isPhone && isOverdue))
   const latestHistory = item.history && item.history.length > 0 ? item.history[item.history.length - 1] : null
 
   async function handleSave(e: React.FormEvent) {
@@ -178,7 +187,10 @@ export function UpdateRow({
       ? 'bg-[var(--theme-today-bg)] text-[var(--theme-today-ink)]'
       : 'bg-[var(--theme-surface-tint)] text-[var(--theme-ink-body)]'
 
-  const hasSubline = Boolean(item.subject) || (showGroupBadge && Boolean(item.group_title))
+  const hasSubline =
+    Boolean(item.subject) ||
+    (showGroupBadge && Boolean(item.group_title)) ||
+    Boolean(compactOverdue)
   const hasTelegramLink = Boolean(item.telegram_link)
 
   return (
@@ -280,7 +292,9 @@ export function UpdateRow({
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-2">
               <span
-                className={`truncate text-[15px] font-medium transition-[color,opacity] duration-150 ${
+                className={`${
+                  isPhone ? 'line-clamp-2 break-words leading-snug' : 'truncate'
+                } text-[15px] font-medium transition-[color,opacity] duration-150 ${
                   isPastOrDone
                     ? 'line-through decoration-[var(--theme-ink-muted)] text-[var(--theme-ink-muted)]'
                     : 'text-[var(--theme-ink)]'
@@ -306,6 +320,14 @@ export function UpdateRow({
 
             {hasSubline && (
               <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12.5px] text-[var(--theme-ink-muted)]">
+                {compactOverdue && (
+                  <span className="shrink-0 font-mono text-[12px] font-semibold tabular-nums text-[var(--theme-warning-ink)]">
+                    {compactOverdue}
+                  </span>
+                )}
+                {compactOverdue && (item.subject || (showGroupBadge && item.group_title)) && (
+                  <span aria-hidden="true">·</span>
+                )}
                 {item.subject && (
                   <span className="inline-flex shrink-0 items-center gap-1.5 font-medium">
                     <span
@@ -341,7 +363,7 @@ export function UpdateRow({
                 Urgent
               </span>
             )}
-            {dueChip && (
+            {showRightDueChip && dueChip && (
               <span
                 className={`whitespace-nowrap rounded-lg px-2.5 py-0.5 font-mono text-[12px] font-medium tabular-nums ${duePillClass}`}
               >

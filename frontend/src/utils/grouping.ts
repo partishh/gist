@@ -36,9 +36,9 @@ export interface GroupedUpdates {
  */
 export function groupUpdatesByLifecycle(
   updates: PulseUpdate[],
-  options: { focusedOnly?: boolean } = {}
+  options: { focusedOnly?: boolean; todayFirst?: boolean } = {}
 ): GroupedUpdates[] {
-  const { focusedOnly = false } = options
+  const { focusedOnly = false, todayFirst = false } = options
   const buckets = new Map<LifecycleBucket, PulseUpdate[]>()
 
   for (const item of updates) {
@@ -54,8 +54,16 @@ export function groupUpdatesByLifecycle(
     }
   }
 
+  const orderedMetas = todayFirst
+    ? [
+        LIFECYCLE_GROUPS[1], // today
+        LIFECYCLE_GROUPS[0], // overdue
+        ...LIFECYCLE_GROUPS.slice(2),
+      ]
+    : LIFECYCLE_GROUPS
+
   const result: GroupedUpdates[] = []
-  for (const meta of LIFECYCLE_GROUPS) {
+  for (const meta of orderedMetas) {
     const items = buckets.get(meta.key)
     if (items && items.length > 0) {
       result.push({
@@ -151,6 +159,30 @@ export function formatDueChip(
   }).format(d)
 
   return timeStr ? `${dateLabel} ${timeStr}` : dateLabel
+}
+
+/** Short overdue label for phone subtitle lines: "2:15pm" (same day) or "1d". */
+export function formatCompactOverdueLabel(
+  item: Pick<PulseUpdate, 'due_date' | 'due_time' | 'lifecycle'>,
+  timezone = 'Asia/Kolkata',
+  now = new Date()
+): string | null {
+  if (item.lifecycle !== 'overdue' || !item.due_date) return null
+  const todayTzStr = new Intl.DateTimeFormat('en-CA', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now)
+  const todayMs = new Date(`${todayTzStr}T00:00:00Z`).getTime()
+  const dueMs = new Date(`${item.due_date}T00:00:00Z`).getTime()
+  const diffDays = Math.round((dueMs - todayMs) / 86400000)
+  const timeStr = formatDueTime12h(item.due_time)
+
+  if (diffDays === 0) {
+    return timeStr || 'today'
+  }
+  return `${Math.max(1, -diffDays)}d`
 }
 
 const SUBJECT_DOT_VARS = [

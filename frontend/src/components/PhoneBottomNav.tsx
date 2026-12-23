@@ -50,16 +50,11 @@ export function PhoneBottomNav({
               aria-current={active ? 'page' : undefined}
               className={`phone-bottom-nav-btn relative flex min-h-[46px] min-w-[44px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
                 active
-                  ? 'bg-[var(--theme-chip-active-bg)] text-[var(--theme-ink)]'
+                  ? 'bg-[var(--theme-accent)] text-[var(--theme-accent-ink)] shadow-xs'
                   : 'text-[var(--theme-ink-muted)] hover:text-[var(--theme-ink)]'
               }`}
             >
-              <Icon
-                className={`h-[18px] w-[18px] shrink-0 ${
-                  active ? 'text-[var(--theme-accent)]' : 'text-current'
-                }`}
-                aria-hidden="true"
-              />
+              <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
               <span className="truncate">{item.label}</span>
             </button>
           )

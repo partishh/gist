@@ -150,7 +150,9 @@ export function FilterBar({
 
   // Search and kind are already visible in their own controls, so chips cover the rest.
   const hasChips = secondaryFilterCount > 0 || Boolean(filters.selectedDate) || hiddenQueryActive
-  const hasAnyFilter = hasChips || filters.kind !== 'all' || Boolean(filters.q.trim())
+  const hasAnyFilter =
+    hasChips || filters.kind !== 'all' || Boolean(filters.q.trim()) || filters.scope !== 'focused'
+  const showRow1 = showSearchField || !isPhone
 
   useEffect(() => {
     if (!isPhone || !phoneSearchOpen) return
@@ -183,54 +185,56 @@ export function FilterBar({
     })
   }
 
+  const renderScopeToggle = (className: string) => (
+    <div role="group" aria-label="Date range" className={`ui-rail h-[40px] items-center ${className}`}>
+      {SCOPE_OPTIONS.map((o) => (
+        <button
+          key={o.key}
+          type="button"
+          aria-pressed={filters.scope === o.key}
+          onClick={() => onChange({ scope: o.key })}
+          className={segBtn(filters.scope === o.key)}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+
   return (
     <div ref={containerRef} className="space-y-2.5">
-      {/* Row 1: search + horizon */}
-      <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
-        {showSearchField && (
-          <div className="ui-input-shell relative flex h-[40px] min-w-0 flex-1 items-center rounded-xl">
-            <Search
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--theme-ink-muted)]"
-              aria-hidden="true"
-            />
-            <input
-              ref={searchRef}
-              type="search"
-              aria-label="Search updates"
-              value={filters.q}
-              onChange={(e) => onChange({ q: e.target.value })}
-              placeholder="Search updates"
-              className="h-full w-full bg-transparent pl-10 pr-10 text-[13.5px] text-[var(--theme-ink)] placeholder:text-[var(--theme-ink-subtle)]"
-            />
-            {!filters.q && (
-              <kbd
+      {/* Row 1: search + horizon (on phone, only shown when Search tab opens the search field) */}
+      {showRow1 && (
+        <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
+          {showSearchField && (
+            <div className="ui-input-shell relative flex h-[40px] min-w-0 flex-1 items-center rounded-xl">
+              <Search
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--theme-ink-muted)]"
                 aria-hidden="true"
-                className="pointer-events-none absolute right-3 hidden rounded-md border border-[var(--theme-border)] bg-[var(--theme-surface-soft)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--theme-ink-subtle)] sm:block"
-              >
-                /
-              </kbd>
-            )}
-          </div>
-        )}
+              />
+              <input
+                ref={searchRef}
+                type="search"
+                aria-label="Search updates"
+                value={filters.q}
+                onChange={(e) => onChange({ q: e.target.value })}
+                placeholder="Search updates"
+                className="h-full w-full bg-transparent pl-10 pr-10 text-[13.5px] text-[var(--theme-ink)] placeholder:text-[var(--theme-ink-subtle)]"
+              />
+              {!filters.q && (
+                <kbd
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-3 hidden rounded-md border border-[var(--theme-border)] bg-[var(--theme-surface-soft)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--theme-ink-subtle)] sm:block"
+                >
+                  /
+                </kbd>
+              )}
+            </div>
+          )}
 
-        <div
-          role="group"
-          aria-label="Date range"
-          className={`ui-rail grid h-[40px] shrink-0 grid-cols-2 items-center ${showSearchField ? 'sm:inline-flex' : 'w-full sm:w-auto sm:inline-flex'}`}
-        >
-          {SCOPE_OPTIONS.map((o) => (
-            <button
-              key={o.key}
-              type="button"
-              aria-pressed={filters.scope === o.key}
-              onClick={() => onChange({ scope: o.key })}
-              className={segBtn(filters.scope === o.key)}
-            >
-              {o.label}
-            </button>
-          ))}
+          {!isPhone && renderScopeToggle('grid shrink-0 grid-cols-2 sm:inline-flex')}
         </div>
-      </div>
+      )}
 
       {/* Row 2: kind rail + one Filters button */}
       <div className="relative flex items-center justify-between gap-2">
@@ -252,22 +256,43 @@ export function FilterBar({
           ))}
         </div>
 
-        <button
-          type="button"
-          data-active={secondaryFilterCount > 0 || popoverOpen}
-          aria-expanded={popoverOpen}
-          aria-haspopup="dialog"
-          onClick={() => setPopoverOpen((v) => !v)}
-          className="ui-control ui-btn-tonal inline-flex shrink-0 items-center gap-2 px-3.5"
-        >
-          <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Filters</span>
-          {secondaryFilterCount > 0 && (
-            <span className="rounded-md bg-[var(--theme-accent)] px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-[var(--theme-accent-ink)]">
-              {secondaryFilterCount}
-            </span>
-          )}
-        </button>
+        {isPhone ? (
+          <button
+            type="button"
+            aria-label="Filters"
+            data-active={hasAnyFilter || popoverOpen}
+            aria-expanded={popoverOpen}
+            aria-haspopup="dialog"
+            onClick={() => setPopoverOpen((v) => !v)}
+            className="ui-control ui-btn-tonal relative inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl"
+          >
+            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+            {hasAnyFilter && (
+              <span
+                data-filter-dot
+                className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[var(--theme-accent)] ring-2 ring-[var(--theme-surface-elevated)]"
+                aria-hidden="true"
+              />
+            )}
+          </button>
+        ) : (
+          <button
+            type="button"
+            data-active={secondaryFilterCount > 0 || popoverOpen}
+            aria-expanded={popoverOpen}
+            aria-haspopup="dialog"
+            onClick={() => setPopoverOpen((v) => !v)}
+            className="ui-control ui-btn-tonal inline-flex shrink-0 items-center gap-2 px-3.5"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Filters</span>
+            {secondaryFilterCount > 0 && (
+              <span className="rounded-md bg-[var(--theme-accent)] px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-[var(--theme-accent-ink)]">
+                {secondaryFilterCount}
+              </span>
+            )}
+          </button>
+        )}
 
         {popoverOpen && (
           <div
@@ -276,6 +301,14 @@ export function FilterBar({
             data-filters-popover
             className="absolute right-0 top-full z-30 mt-2 w-full space-y-4 rounded-2xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-overlay)] p-3.5 shadow-xl sm:w-[360px]"
           >
+            {isPhone && (
+              <div>
+                <p className="mb-2 px-1 text-[12px] font-semibold text-[var(--theme-ink-body)]">
+                  Date range
+                </p>
+                {renderScopeToggle('grid w-full grid-cols-2')}
+              </div>
+            )}
             <div className="space-y-0.5">
               <ToggleRow
                 icon={<Zap className="h-4 w-4" />}

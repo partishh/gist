@@ -339,8 +339,9 @@ function GistDashboard({ supabase, authUser, onSignOut }: GistDashboardProps) {
     () =>
       groupUpdatesByLifecycle(items, {
         focusedOnly: !hasNarrowingFilter && filters.scope === 'focused',
+        todayFirst: isPhone,
       }),
-    [items, hasNarrowingFilter, filters.scope]
+    [items, hasNarrowingFilter, filters.scope, isPhone]
   )
 
   const flatVisibleItems = useMemo(() => {
@@ -357,12 +358,13 @@ function GistDashboard({ supabase, authUser, onSignOut }: GistDashboardProps) {
                 ? g.items.length <= 5
                 : true
       if (!isOpen) continue
-      const showAllInGroup = Boolean(expandedCaps[g.key]) || g.items.length <= GROUP_CAP
-      const slice = showAllInGroup ? g.items : g.items.slice(0, GROUP_CAP)
+      const cap = isPhone && g.key === 'overdue' ? 3 : GROUP_CAP
+      const showAllInGroup = Boolean(expandedCaps[g.key]) || g.items.length <= cap
+      const slice = showAllInGroup ? g.items : g.items.slice(0, cap)
       out.push(...slice)
     }
     return out
-  }, [grouped, collapsePrefs, expandedCaps])
+  }, [grouped, collapsePrefs, expandedCaps, isPhone])
 
   const updateFilters = useCallback((patch: Partial<FilterState>) => {
     setFilters((prev) => ({ ...prev, ...patch }))
@@ -1070,83 +1072,130 @@ function GistDashboard({ supabase, authUser, onSignOut }: GistDashboardProps) {
         {/* Main pane */}
         <main className="flex min-w-0 flex-1 flex-col rounded-[22px] glass-panel p-3.5 sm:p-5 app-main-pane">
           <div className="flex w-full flex-1 flex-col min-h-0">
-            {/* Top bar: tabs left, status + actions right */}
+            {/* Top bar: tabs left, status + actions right (on phone: pinned 44px sync icon right of scrolling tabs) */}
             <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-              <LayoutGroup id="section-tabs">
-                <nav
-                  className="mobile-tabs-scroll ui-rail inline-flex max-w-full items-center gap-1 self-start rounded-2xl p-1"
-                  aria-label="Sections"
-                >
-                  {SECTION_TABS.map((t) => {
-                    const Icon = t.icon
-                    const active = section === t.key
-                    const countVal = counts[t.key] ?? 0
-                    return (
-                      <button
-                        key={t.key}
-                        type="button"
-                        onClick={() => setSection(t.key)}
-                        aria-current={active ? 'page' : undefined}
-                        className={`relative shrink-0 inline-flex min-h-[34px] items-center gap-1.5 rounded-xl px-3 py-1 text-[13px] font-semibold transition-colors duration-150 cursor-pointer ${
-                          active
-                            ? 'text-[var(--theme-accent-ink)]'
-                            : 'text-[var(--theme-ink-body)] hover:text-[var(--theme-ink)]'
-                        }`}
-                      >
-                        {active && (
-                          <motion.span
-                            layoutId="active-section-pill"
-                            transition={{ duration: reducedMotion ? 0 : 0.22, ease: EASE }}
-                            className="absolute inset-0 rounded-xl bg-[var(--theme-accent)] shadow-xs"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <Icon className="relative z-10 h-3.5 w-3.5" aria-hidden="true" />
-                        <span className="relative z-10">{t.label}</span>
-                        <span
-                          className={`relative z-10 rounded-md px-1.5 py-0.5 font-mono text-[11px] tabular-nums ${
+              <div className={isPhone ? 'flex min-w-0 items-center gap-2' : 'contents'}>
+                <LayoutGroup id="section-tabs">
+                  <nav
+                    className={`mobile-tabs-scroll ui-rail inline-flex max-w-full items-center gap-1 rounded-2xl p-1 ${
+                      isPhone ? 'min-w-0 flex-1' : 'self-start'
+                    }`}
+                    aria-label="Sections"
+                  >
+                    {SECTION_TABS.map((t) => {
+                      const Icon = t.icon
+                      const active = section === t.key
+                      const countVal = counts[t.key] ?? 0
+                      return (
+                        <button
+                          key={t.key}
+                          type="button"
+                          onClick={() => setSection(t.key)}
+                          aria-current={active ? 'page' : undefined}
+                          className={`relative shrink-0 inline-flex min-h-[34px] items-center gap-1.5 rounded-xl px-3 py-1 text-[13px] font-semibold transition-colors duration-150 cursor-pointer ${
                             active
-                              ? 'bg-[var(--theme-accent-ink)]/20 text-[var(--theme-accent-ink)]'
-                              : 'bg-[var(--theme-surface-tint)] text-[var(--theme-ink-body)]'
+                              ? 'text-[var(--theme-accent-ink)]'
+                              : 'text-[var(--theme-ink-body)] hover:text-[var(--theme-ink)]'
                           }`}
                         >
-                          <CountUp value={countVal} />
-                        </span>
-                      </button>
-                    )
-                  })}
-                </nav>
-              </LayoutGroup>
+                          {active && (
+                            <motion.span
+                              layoutId="active-section-pill"
+                              transition={{ duration: reducedMotion ? 0 : 0.22, ease: EASE }}
+                              className="absolute inset-0 rounded-xl bg-[var(--theme-accent)] shadow-xs"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <Icon className="relative z-10 h-3.5 w-3.5" aria-hidden="true" />
+                          <span className="relative z-10">{t.label}</span>
+                          <span
+                            className={`relative z-10 rounded-md px-1.5 py-0.5 font-mono text-[11px] tabular-nums ${
+                              active
+                                ? 'bg-[var(--theme-accent-ink)]/20 text-[var(--theme-accent-ink)]'
+                                : 'bg-[var(--theme-surface-tint)] text-[var(--theme-ink-body)]'
+                            }`}
+                          >
+                            <CountUp value={countVal} />
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </nav>
+                </LayoutGroup>
 
-              <div className="flex items-center gap-2 lg:justify-end">
-                {counts.new_since_last_visit > 0 && (
+                {isPhone && (
                   <button
                     type="button"
-                    onClick={handleMarkNewSeen}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[var(--theme-badge-bg)] px-3 text-[12px] font-semibold text-[var(--theme-accent-mid)] transition-colors hover:bg-[var(--theme-chip-active-bg)] cursor-pointer tabular-nums"
+                    onClick={() => void handleSyncNow()}
+                    disabled={syncing}
+                    aria-label={syncing ? 'Syncing' : 'Sync'}
+                    title={statusInfo.last_error || syncAgeLabel}
+                    className="relative inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl ui-btn-tonal shadow-xs"
                   >
-                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                    {counts.new_since_last_visit} new
+                    <RefreshCw
+                      className={`h-4 w-4 shrink-0 ${syncing ? 'animate-spin' : ''}`}
+                      aria-hidden="true"
+                    />
+                    {statusInfo.last_error && (
+                      <span
+                        data-sync-error-dot
+                        className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[var(--theme-danger-solid)] ring-2 ring-[var(--theme-surface-elevated)]"
+                        aria-hidden="true"
+                      />
+                    )}
                   </button>
                 )}
+              </div>
 
-                <SyncPill
-                  syncing={syncing}
-                  label={syncAgeLabel}
-                  error={statusInfo.last_error}
-                />
+              {isPhone && statusInfo.last_error && (
+                <p
+                  role="status"
+                  className="truncate px-1 text-[12px] font-medium text-[var(--theme-danger-ink)]"
+                >
+                  {statusInfo.last_error}
+                </p>
+              )}
 
-                <div className="ml-auto flex items-center gap-1.5 lg:ml-0">
-                  <button
-                    type="button"
-                    onClick={() => setConnectionsModal({ open: true, tab: 'telegram' })}
-                    title="Connections & Sources"
-                    aria-label="Open connections"
-                    className={iconBtn}
-                  >
-                    <Link2 className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                  {!isPhone && (
+              {isPhone && counts.new_since_last_visit > 0 && (
+                <button
+                  type="button"
+                  onClick={handleMarkNewSeen}
+                  className="inline-flex min-h-[44px] self-start items-center gap-1.5 rounded-xl bg-[var(--theme-badge-bg)] px-3 text-[12px] font-semibold text-[var(--theme-accent-mid)] transition-colors hover:bg-[var(--theme-chip-active-bg)] cursor-pointer tabular-nums"
+                >
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  {counts.new_since_last_visit} new
+                </button>
+              )}
+
+              {!isPhone && (
+                <div className="flex items-center gap-2 lg:justify-end">
+                  {counts.new_since_last_visit > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleMarkNewSeen}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[var(--theme-badge-bg)] px-3 text-[12px] font-semibold text-[var(--theme-accent-mid)] transition-colors hover:bg-[var(--theme-chip-active-bg)] cursor-pointer tabular-nums"
+                    >
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      {counts.new_since_last_visit} new
+                    </button>
+                  )}
+
+                  <SyncPill
+                    syncing={syncing}
+                    label={syncAgeLabel}
+                    error={statusInfo.last_error}
+                  />
+
+                  <div className="ml-auto flex items-center gap-1.5 lg:ml-0">
+                    <button
+                      type="button"
+                      onClick={() => setConnectionsModal({ open: true, tab: 'telegram' })}
+                      title="Connections & Sources"
+                      aria-label="Open connections"
+                      className={iconBtn}
+                    >
+                      <Link2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
                     <button
                       type="button"
                       onClick={() => setSettingsOpen(true)}
@@ -1156,23 +1205,23 @@ function GistDashboard({ supabase, authUser, onSignOut }: GistDashboardProps) {
                     >
                       <Settings className="h-4 w-4" aria-hidden="true" />
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => void handleSyncNow()}
-                    disabled={syncing}
-                    title="Sync (S)"
-                    className="inline-flex min-h-[38px] items-center gap-2 rounded-xl px-4 py-1.5 text-[12.5px] ui-btn-primary shadow-xs"
-                  >
-                    {syncing ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" aria-hidden="true" />
-                    ) : (
-                      <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    )}
-                    <span>{syncing ? 'Syncing' : 'Sync'}</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleSyncNow()}
+                      disabled={syncing}
+                      title="Sync (S)"
+                      className="inline-flex min-h-[38px] items-center gap-2 rounded-xl px-4 py-1.5 text-[12.5px] ui-btn-primary shadow-xs"
+                    >
+                      {syncing ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" aria-hidden="true" />
+                      ) : (
+                        <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>{syncing ? 'Syncing' : 'Sync'}</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
             {/* Search + filters */}
@@ -1366,11 +1415,12 @@ function GistDashboard({ supabase, authUser, onSignOut }: GistDashboardProps) {
                                 ? group.items.length <= 5
                                 : true
 
+                      const cap = isPhone && group.key === 'overdue' ? 3 : GROUP_CAP
                       const showAllInGroup =
-                        Boolean(expandedCaps[group.key]) || group.items.length <= GROUP_CAP
+                        Boolean(expandedCaps[group.key]) || group.items.length <= cap
                       const visibleSlice = showAllInGroup
                         ? group.items
-                        : group.items.slice(0, GROUP_CAP)
+                        : group.items.slice(0, cap)
                       const remainingCount = group.items.length - visibleSlice.length
                       const canReorder = group.key !== 'past'
                       const isPastSection = group.key === 'past'
@@ -1495,6 +1545,7 @@ function GistDashboard({ supabase, authUser, onSignOut }: GistDashboardProps) {
                                           dragOverId === item.id
                                         }
                                         draggableEnabled={canReorder}
+                                        isPhone={isPhone}
                                         forceEditTrigger={editTrigger}
                                         onStatusChange={handleStatusChange}
                                         onAcknowledge={handleAcknowledge}
@@ -1616,6 +1667,8 @@ function GistDashboard({ supabase, authUser, onSignOut }: GistDashboardProps) {
           showToast('Cleared local browser workspace.')
         }}
         onOpenConnections={(tab) => setConnectionsModal({ open: true, tab })}
+        syncStatusLabel={syncAgeLabel}
+        syncError={statusInfo.last_error}
         authEmail={authUser?.email || null}
         onSignOut={onSignOut}
         onClose={() => setSettingsOpen(false)}

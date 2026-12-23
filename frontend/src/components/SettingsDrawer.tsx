@@ -3,6 +3,7 @@ import {
   ChevronRight,
   Download,
   Key,
+  Link2,
   LogOut,
   MessageSquare,
   Trash2,
@@ -91,6 +92,8 @@ interface SettingsDrawerProps {
   onImportBackup: (rawJson: string) => void
   onClearWorkspace: () => void
   onOpenConnections: (tab: 'telegram' | 'gemini' | 'groups') => void
+  syncStatusLabel?: string
+  syncError?: string | null
   authEmail?: string | null
   onSignOut?: () => void
   onClose: () => void
@@ -222,6 +225,8 @@ export function SettingsDrawer({
   onImportBackup,
   onClearWorkspace,
   onOpenConnections,
+  syncStatusLabel,
+  syncError,
   authEmail,
   onSignOut,
   onClose,
@@ -352,6 +357,15 @@ export function SettingsDrawer({
               <section className="space-y-2">
                 <SectionTitle>Connections</SectionTitle>
                 <div className="divide-y divide-[var(--theme-border-subtle)] overflow-hidden rounded-2xl border border-[var(--theme-border-subtle)] bg-[var(--theme-surface-soft)]">
+                  {isPhone && (
+                    <ConnectionRow
+                      icon={<Link2 className="h-4 w-4" />}
+                      label="Connections & sync"
+                      ok={!syncError}
+                      value={syncError ? syncError : syncStatusLabel || 'Manage sources'}
+                      onClick={() => jump('telegram')}
+                    />
+                  )}
                   <ConnectionRow
                     icon={<MessageSquare className="h-4 w-4" />}
                     label="Telegram"

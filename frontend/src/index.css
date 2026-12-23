@@ -1970,10 +1970,29 @@
   .app-shell-grid {
     gap: 12px;
     padding:
-      max(10px, env(safe-area-inset-top))
-      max(10px, env(safe-area-inset-right))
+      max(12px, env(safe-area-inset-top))
+      max(16px, env(safe-area-inset-right))
       calc(86px + env(safe-area-inset-bottom))
-      max(10px, env(safe-area-inset-left));
+      max(16px, env(safe-area-inset-left));
+  }
+
+  .app-main-pane.glass-panel {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    border-radius: 0;
+    padding: 0;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .glass-shell {
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+
+  .glass-card {
+    border-radius: 16px;
   }
 
   .mobile-tabs-scroll {
@@ -2018,33 +2037,6 @@
   select,
   textarea {
     font-size: 16px;
-  }
-}
-
-/* Phones (<= 639px): compact horizontal gutters & rounded corners */
-@media (max-width: 639px) {
-  .app-shell-grid {
-    gap: 12px;
-    padding:
-      max(8px, env(safe-area-inset-top))
-      max(8px, env(safe-area-inset-right))
-      calc(84px + env(safe-area-inset-bottom))
-      max(8px, env(safe-area-inset-left));
-  }
-
-  .glass-shell,
-  .glass-panel {
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-  }
-
-  .glass-panel {
-    border-radius: 18px;
-    padding: 12px;
-  }
-
-  .glass-card {
-    border-radius: 16px;
   }
 }
 
