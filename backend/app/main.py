@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import logging
 import os
+import secrets
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -15,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from .config import PROJECT_ROOT, Settings, get_settings
 from .gemini_extractor import GeminiRateLimitError, InvalidGeminiKeyError
+from .supabase_store import run_background_cron_sync
 from .telegram_sync import (
     list_telegram_dialogs,
     start_telegram_login,
@@ -97,6 +99,14 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     def health() -> dict[str, bool]:
         return {"ok": True}
 
+    @app.get("/api/auth/config")
+    def auth_config() -> dict[str, Any]:
+        return {
+            "enabled": settings.supabase_configured,
+            "supabase_url": settings.supabase_url if settings.supabase_configured else "",
+            "supabase_anon_key": settings.supabase_anon_key if settings.supabase_configured else "",
+        }
+
     @app.post("/api/telegram/start")
     async def telegram_start(payload: TelegramStartPayload) -> dict[str, Any]:
         try:
@@ -172,6 +182,22 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         except Exception as exc:
             logger.exception("Sync error")
             raise HTTPException(status_code=502, detail=f"Sync failed: {exc}") from exc
+
+    @app.api_route("/api/cron/sync", methods=["GET", "POST"])
+    async def cron_sync(
+        authorization: str | None = Header(default=None),
+        x_cron_secret: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        expected = settings.cron_secret
+        if not expected:
+            raise HTTPException(status_code=503, detail="CRON_SECRET is not configured on the server.")
+        bearer = authorization[7:].strip() if authorization and authorization.startswith("Bearer ") else ""
+        candidate = bearer or (x_cron_secret or "").strip()
+        if not candidate or not secrets.compare_digest(candidate, expected):
+            raise HTTPException(status_code=401, detail="Unauthorized cron request.")
+        if not settings.supabase_admin_configured:
+            raise HTTPException(status_code=503, detail="Supabase service role configuration is missing.")
+        return await run_background_cron_sync(settings)
 
     # Local dev SPA serving when built frontend/dist exists
     dist_dir = PROJECT_ROOT / "frontend" / "dist"

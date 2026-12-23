@@ -19,16 +19,23 @@ import {
   Users,
   X,
 } from 'lucide-react'
+import type { Session, SupabaseClient, User } from '@supabase/supabase-js'
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnalogClockCard } from './components/AnalogClockCard'
 import { AnimatedRow, CountUp } from './components/AnimatedPrimitives'
+import { AuthGate } from './components/AuthGate'
 import { ConnectionsModal } from './components/ConnectionsModal'
 import { FilterBar, type FilterState } from './components/FilterBar'
 import { MiniCalendarCard } from './components/MiniCalendarCard'
 import { SettingsDrawer, type ThemeId } from './components/SettingsDrawer'
 import { TodaySummaryCard } from './components/TodaySummaryCard'
 import { type EditFieldsPayload, UpdateRow } from './components/UpdateRow'
+import {
+  fetchCloudWorkspace,
+  rowToLocalWorkspace,
+  saveCloudWorkspace,
+} from './lib/cloudStore'
 import {
   type LocalWorkspace,
   type StatelessSyncResponse,
@@ -39,6 +46,7 @@ import {
   mergeSyncResponse,
   saveWorkspace,
 } from './lib/localStore'
+import { getSupabaseClient } from './lib/supabase'
 import type { PulseUpdate, SectionKey, UpdateStatus } from './types'
 import { formatRelativeAge, groupUpdatesByLifecycle } from './utils/grouping'
 
@@ -153,7 +161,13 @@ function SyncPill({
 /* App                                                                 */
 /* ------------------------------------------------------------------ */
 
-export default function App() {
+interface GistDashboardProps {
+  supabase: SupabaseClient | null
+  authUser: User | null
+  onSignOut?: () => void
+}
+
+function GistDashboard({ supabase, authUser, onSignOut }: GistDashboardProps) {
   const reducedMotion = useReducedMotion()
 
   const [workspace, setWorkspace] = useState<LocalWorkspace>(() => loadWorkspace())
@@ -222,15 +236,62 @@ export default function App() {
   const consecutiveFailuresRef = useRef(0)
   const connectionsModalOpenRef = useRef(connectionsModal.open)
   connectionsModalOpenRef.current = connectionsModal.open
+  const cloudLoadedRef = useRef(!supabase || !authUser)
+  const cloudDirtyRef = useRef(false)
+  const cloudSavingRef = useRef(false)
+  const cloudSaveTimerRef = useRef<number | null>(null)
+
+  const flushCloudSave = useCallback(
+    async (targetWs?: LocalWorkspace) => {
+      if (!supabase || !authUser) return
+      if (cloudSaveTimerRef.current !== null) {
+        window.clearTimeout(cloudSaveTimerRef.current)
+        cloudSaveTimerRef.current = null
+      }
+      cloudSavingRef.current = true
+      cloudDirtyRef.current = false
+      try {
+        await saveCloudWorkspace(supabase, authUser.id, targetWs || workspaceRef.current)
+      } catch {
+        // Ignore transient network failures; next change or sync retries cleanly
+      } finally {
+        cloudSavingRef.current = false
+      }
+    },
+    [supabase, authUser]
+  )
+
+  const scheduleCloudSave = useCallback(
+    (nextWs: LocalWorkspace) => {
+      if (!supabase || !authUser) return
+      cloudDirtyRef.current = true
+      if (cloudSaveTimerRef.current !== null) {
+        window.clearTimeout(cloudSaveTimerRef.current)
+      }
+      cloudSaveTimerRef.current = window.setTimeout(() => {
+        void flushCloudSave(nextWs)
+      }, 600)
+    },
+    [supabase, authUser, flushCloudSave]
+  )
+
+  useEffect(() => {
+    return () => {
+      if (cloudSaveTimerRef.current !== null) {
+        window.clearTimeout(cloudSaveTimerRef.current)
+      }
+    }
+  }, [])
 
   const updateWorkspace = useCallback(
     (updater: (prev: LocalWorkspace) => LocalWorkspace): LocalWorkspace => {
       const next = saveWorkspace(updater(workspaceRef.current))
       workspaceRef.current = next
       setWorkspace(next)
+      scheduleCloudSave(next)
       return next
     },
-    []
+    [scheduleCloudSave]
   )
 
   const showToast = useCallback((message: string, undoUpdate?: PulseUpdate) => {
@@ -438,25 +499,100 @@ export default function App() {
     [runSync]
   )
 
-  // Auto-sync once when opening the site (after cached items render), plus resume any incomplete 6-month backfill
+  const refreshFromCloud = useCallback(async () => {
+    if (
+      !supabase ||
+      !authUser ||
+      !cloudLoadedRef.current ||
+      syncingRef.current ||
+      cloudDirtyRef.current ||
+      cloudSavingRef.current
+    ) {
+      return
+    }
+    try {
+      const { exists, row } = await fetchCloudWorkspace(supabase, authUser.id)
+      if (!exists || !row) return
+      const cur = workspaceRef.current
+      if (
+        row.last_synced_at !== cur.lastSyncedAt ||
+        (Array.isArray(row.updates) && row.updates.length !== cur.updates.length)
+      ) {
+        const merged = saveWorkspace(rowToLocalWorkspace(row, cur))
+        workspaceRef.current = merged
+        setWorkspace(merged)
+      }
+    } catch {
+      // Non-fatal; next focus/poll retries
+    }
+  }, [supabase, authUser])
+
+  useEffect(() => {
+    if (!supabase || !authUser) {
+      cloudLoadedRef.current = true
+      return
+    }
+    let cancelled = false
+    void (async () => {
+      try {
+        const { exists, row } = await fetchCloudWorkspace(supabase, authUser.id)
+        if (cancelled) return
+        const local = workspaceRef.current
+        const localHasData = Boolean(
+          local.updates.length > 0 ||
+            local.groups.length > 0 ||
+            local.telegram.sessionString ||
+            local.geminiApiKey
+        )
+        const cloudHasData = Boolean(
+          row &&
+            ((Array.isArray(row.updates) && row.updates.length > 0) ||
+              (Array.isArray(row.groups) && row.groups.length > 0) ||
+              row.credentials?.telegram?.sessionString ||
+              row.credentials?.gemini_api_key)
+        )
+
+        if (!exists || (!cloudHasData && localHasData)) {
+          await saveCloudWorkspace(supabase, authUser.id, local)
+        } else if (row) {
+          const next = saveWorkspace(rowToLocalWorkspace(row, createEmptyWorkspace()))
+          workspaceRef.current = next
+          setWorkspace(next)
+        }
+        cloudLoadedRef.current = true
+      } catch {
+        cloudLoadedRef.current = true
+        showToast('Cloud sync needs the Supabase SQL schema installed first.')
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [supabase, authUser, showToast])
+
+  // Auto-sync once when opening the site (after cached/cloud items render), plus resume any incomplete 6-month backfill
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      const ws = workspaceRef.current
-      if (!isWorkspaceSyncReady(ws) || syncingRef.current || Date.now() < backoffUntilRef.current) return
-      const hasPendingBackfill = ws.groups.some((g) => g.enabled && !g.backfill_done)
-      const lastMs = ws.lastSyncedAt ? new Date(ws.lastSyncedAt).getTime() : 0
-      if (hasPendingBackfill || !lastMs || Date.now() - lastMs >= OPEN_SYNC_COOLDOWN_MS) {
-        void runSync(undefined, { silent: true })
-      }
-    }, 250)
+      void (async () => {
+        await refreshFromCloud()
+        const ws = workspaceRef.current
+        if (!isWorkspaceSyncReady(ws) || syncingRef.current || Date.now() < backoffUntilRef.current) return
+        const hasPendingBackfill = ws.groups.some((g) => g.enabled && !g.backfill_done)
+        const lastMs = ws.lastSyncedAt ? new Date(ws.lastSyncedAt).getTime() : 0
+        if (hasPendingBackfill || !lastMs || Date.now() - lastMs >= OPEN_SYNC_COOLDOWN_MS) {
+          void runSync(undefined, { silent: true })
+        }
+      })()
+    }, 500)
     return () => window.clearTimeout(timer)
-  }, [runSync])
+  }, [runSync, refreshFromCloud])
 
-  // Automated 2-minute Telegram check while tab is pinned/open, plus debounced catch-up on wake / tab focus
+  // Automated 3-minute Telegram check while tab is pinned/open, plus debounced catch-up on wake / tab focus
   useEffect(() => {
     let wakeTimerId: number | null = null
 
-    const checkAndSync = () => {
+    const checkAndSync = async () => {
+      await refreshFromCloud()
       const ws = workspaceRef.current
       if (
         !isWorkspaceSyncReady(ws) ||
@@ -480,7 +616,7 @@ export default function App() {
       }
       wakeTimerId = window.setTimeout(() => {
         wakeTimerId = null
-        checkAndSync()
+        void checkAndSync()
       }, WAKE_SETTLE_DELAY_MS)
     }
 
@@ -1416,16 +1552,94 @@ export default function App() {
           const saved = saveWorkspace(imported.workspace)
           workspaceRef.current = saved
           setWorkspace(saved)
+          void flushCloudSave(saved)
           showToast(`Imported ${imported.itemCount} item(s) across ${imported.groupCount} group(s).`)
         }}
         onClearWorkspace={() => {
           const fresh = saveWorkspace(createEmptyWorkspace())
+          workspaceRef.current = fresh
           setWorkspace(fresh)
+          void flushCloudSave(fresh)
           showToast('Cleared local browser workspace.')
         }}
         onOpenConnections={(tab) => setConnectionsModal({ open: true, tab })}
+        authEmail={authUser?.email || null}
+        onSignOut={onSignOut}
         onClose={() => setSettingsOpen(false)}
       />
     </div>
+  )
+}
+
+export default function App() {
+  const [supabase, setSupabase] = useState<SupabaseClient | null>(null)
+  const [authReady, setAuthReady] = useState(false)
+  const [session, setSession] = useState<Session | null>(null)
+
+  useEffect(() => {
+    try {
+      const savedTheme = (localStorage.getItem('gist_theme') as ThemeId) || 'default'
+      if (savedTheme === 'default') {
+        document.documentElement.removeAttribute('data-theme')
+      } else {
+        document.documentElement.setAttribute('data-theme', savedTheme)
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+
+    let unsubscribe: (() => void) | null = null
+    let cancelled = false
+
+    void (async () => {
+      const client = await getSupabaseClient()
+      if (cancelled) return
+      if (!client) {
+        setAuthReady(true)
+        return
+      }
+      setSupabase(client)
+      const { data } = await client.auth.getSession()
+      if (cancelled) return
+      setSession(data.session)
+      setAuthReady(true)
+
+      const { data: listener } = client.auth.onAuthStateChange((_event, nextSession) => {
+        setSession(nextSession)
+      })
+      unsubscribe = () => listener.subscription.unsubscribe()
+    })()
+
+    return () => {
+      cancelled = true
+      if (unsubscribe) unsubscribe()
+    }
+  }, [])
+
+  const handleSignOut = useCallback(() => {
+    if (!supabase) return
+    saveWorkspace(createEmptyWorkspace())
+    void supabase.auth.signOut()
+  }, [supabase])
+
+  if (!authReady) {
+    return (
+      <div className="flex min-h-screen w-full items-center justify-center bg-[radial-gradient(circle_at_top_left,var(--theme-bg-glow),var(--theme-bg-start)_35%,var(--theme-bg-mid)_70%,var(--theme-bg-end))] text-[var(--theme-ink-muted)]">
+        <Loader2 className="h-5 w-5 animate-spin" aria-label="Loading Gist" />
+      </div>
+    )
+  }
+
+  if (supabase && !session) {
+    return <AuthGate supabase={supabase} />
+  }
+
+  return (
+    <GistDashboard
+      key={session?.user?.id || 'local'}
+      supabase={supabase}
+      authUser={session?.user || null}
+      onSignOut={supabase ? handleSignOut : undefined}
+    />
   )
 }

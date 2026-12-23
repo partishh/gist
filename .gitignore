@@ -1,4 +1,8 @@
 .env
+.env.*
+!.env.example
+frontend/.env*
+!frontend/.env.example
 data/
 backend/.venv/
 backend/**/__pycache__/

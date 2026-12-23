@@ -3,6 +3,7 @@ import {
   ChevronRight,
   Download,
   Key,
+  LogOut,
   MessageSquare,
   Trash2,
   Upload,
@@ -85,6 +86,8 @@ interface SettingsDrawerProps {
   onImportBackup: (rawJson: string) => void
   onClearWorkspace: () => void
   onOpenConnections: (tab: 'telegram' | 'gemini' | 'groups') => void
+  authEmail?: string | null
+  onSignOut?: () => void
   onClose: () => void
 }
 
@@ -177,6 +180,8 @@ export function SettingsDrawer({
   onImportBackup,
   onClearWorkspace,
   onOpenConnections,
+  authEmail,
+  onSignOut,
   onClose,
 }: SettingsDrawerProps) {
   const [confirmClear, setConfirmClear] = useState(false)
@@ -507,6 +512,27 @@ export function SettingsDrawer({
                           Cancel
                         </button>
                       </div>
+                    </div>
+                  )}
+
+                  {onSignOut && (
+                    <div className="pt-2">
+                      {authEmail && (
+                        <p className="mb-1.5 truncate px-1 text-[11.5px] text-[var(--theme-ink-muted)]">
+                          Signed in as {authEmail}
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSignOut()
+                          onClose()
+                        }}
+                        className="ui-control ui-btn-tonal flex w-full items-center justify-center gap-2 px-3.5"
+                      >
+                        <LogOut className="h-3.5 w-3.5" />
+                        Sign out
+                      </button>
                     </div>
                   )}
                 </div>

@@ -46,10 +46,22 @@ class Settings:
     backfill_limit: int = 50
     timezone: str = "Asia/Kolkata"
     vip_senders: dict[str, str] = field(default_factory=dict)
+    supabase_url: str = ""
+    supabase_anon_key: str = ""
+    supabase_service_role_key: str = ""
+    cron_secret: str = ""
 
     @property
     def gemini_configured(self) -> bool:
         return bool(self.gemini_api_key)
+
+    @property
+    def supabase_configured(self) -> bool:
+        return bool(self.supabase_url and self.supabase_anon_key)
+
+    @property
+    def supabase_admin_configured(self) -> bool:
+        return bool(self.supabase_url and self.supabase_service_role_key)
 
 
 def get_settings() -> Settings:
@@ -62,4 +74,8 @@ def get_settings() -> Settings:
         backfill_limit=max(10, int(os.getenv("BACKFILL_LIMIT", "50"))),
         timezone=_safe_timezone(os.getenv("TIMEZONE", "Asia/Kolkata")),
         vip_senders=_parse_vip_senders(os.getenv("VIP_SENDERS", "")),
+        supabase_url=(os.getenv("SUPABASE_URL") or os.getenv("VITE_SUPABASE_URL") or "").strip().rstrip("/"),
+        supabase_anon_key=(os.getenv("SUPABASE_ANON_KEY") or os.getenv("VITE_SUPABASE_ANON_KEY") or "").strip(),
+        supabase_service_role_key=os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip(),
+        cron_secret=(os.getenv("CRON_SECRET") or os.getenv("SECRET_SYNC_TOKEN") or "").strip(),
     )
