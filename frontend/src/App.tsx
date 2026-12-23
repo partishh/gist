@@ -32,6 +32,7 @@ import { SettingsDrawer, type ThemeId } from './components/SettingsDrawer'
 import { TodaySummaryCard } from './components/TodaySummaryCard'
 import { type EditFieldsPayload, UpdateRow } from './components/UpdateRow'
 import {
+  fetchCloudSyncTimestamp,
   fetchCloudWorkspace,
   rowToLocalWorkspace,
   saveCloudWorkspace,
@@ -511,9 +512,13 @@ function GistDashboard({ supabase, authUser, onSignOut }: GistDashboardProps) {
       return
     }
     try {
+      const remoteSyncedAt = await fetchCloudSyncTimestamp(supabase, authUser.id)
+      const cur = workspaceRef.current
+      if (!remoteSyncedAt || remoteSyncedAt === cur.lastSyncedAt) {
+        return
+      }
       const { exists, row } = await fetchCloudWorkspace(supabase, authUser.id)
       if (!exists || !row) return
-      const cur = workspaceRef.current
       if (
         row.last_synced_at !== cur.lastSyncedAt ||
         (Array.isArray(row.updates) && row.updates.length !== cur.updates.length)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -267,6 +267,7 @@ async def sync_stateless_groups(
     base_settings: Settings,
     timezone_name: str | None = None,
     mode: Literal["auto", "manual"] = "manual",
+    load_open_items: Callable[[], Awaitable[list[dict[str, Any]]]] | None = None,
 ) -> dict[str, Any]:
     """Fetch new Telegram messages for provided groups, extract updates via Gemini, return results."""
     enabled_groups = [g for g in groups if g.get("enabled", True) and str(g.get("chat_id", "")).strip()]
@@ -275,11 +276,18 @@ async def sync_stateless_groups(
     if not (gemini_api_key or "").strip():
         raise RuntimeError("Enter your Gemini API key first.")
 
+    open_items_loaded = load_open_items is None
+    loaded_open_items = list(open_items)
+
     # Map string IDs from browser store to clean 1..N integer aliases per group for supersede matching
-    def _build_group_open_items(chat_id: str) -> tuple[list[dict[str, Any]], dict[int, str]]:
+    async def _build_group_open_items(chat_id: str) -> tuple[list[dict[str, Any]], dict[int, str]]:
+        nonlocal open_items_loaded, loaded_open_items
+        if not open_items_loaded and load_open_items is not None:
+            loaded_open_items = await load_open_items()
+            open_items_loaded = True
         scoped = [
             it
-            for it in open_items
+            for it in loaded_open_items
             if not it.get("group_id") or str(it.get("group_id")) == str(chat_id)
         ]
         prompt_list: list[dict[str, Any]] = []
@@ -482,7 +490,7 @@ async def sync_stateless_groups(
             prev_overlap = list(overlap_tail) if backfill_done else []
             # Never pass newer open_items into backward backfill chunks (prevents old msgs overwriting newer ones)
             if backfill_done:
-                prompt_open_items, alias_to_id = _build_group_open_items(chat_id)
+                prompt_open_items, alias_to_id = await _build_group_open_items(chat_id)
             else:
                 prompt_open_items, alias_to_id = [], {}
 

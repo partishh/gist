@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import gzip
 import json
 import logging
 import urllib.error
@@ -50,6 +51,7 @@ class SupabaseRestClient:
             "apikey": self.service_role_key,
             "Authorization": f"Bearer {self.service_role_key}",
             "Accept": "application/json",
+            "Accept-Encoding": "gzip",
         }
         data: bytes | None = None
         if payload is not None:
@@ -61,7 +63,10 @@ class SupabaseRestClient:
         req = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
             with urllib.request.urlopen(req, timeout=20) as resp:
-                raw = resp.read().decode("utf-8")
+                raw_bytes = resp.read()
+                if resp.headers.get("Content-Encoding", "").lower() == "gzip":
+                    raw_bytes = gzip.decompress(raw_bytes)
+                raw = raw_bytes.decode("utf-8")
                 return json.loads(raw) if raw else None
         except urllib.error.HTTPError as exc:
             body = exc.read().decode("utf-8", errors="replace")[:300]
@@ -71,7 +76,7 @@ class SupabaseRestClient:
         rows = await asyncio.to_thread(
             self._request_sync,
             "GET",
-            "user_workspaces?background_sync_enabled=eq.true&select=*",
+            "user_workspaces?background_sync_enabled=eq.true&select=user_id,timezone,credentials,groups,last_synced_at",
         )
         return rows if isinstance(rows, list) else []
 
@@ -84,6 +89,7 @@ class SupabaseRestClient:
         query = (
             f"user_workspaces?user_id=eq.{uid}"
             f"&or=(sync_lock_until.is.null,sync_lock_until.lt.{now_q})"
+            "&select=user_id,timezone,credentials,groups,last_synced_at"
         )
         rows = await asyncio.to_thread(
             self._request_sync,
@@ -96,29 +102,42 @@ class SupabaseRestClient:
             return rows[0]
         return None
 
+    async def fetch_user_updates(self, user_id: str) -> list[dict[str, Any]]:
+        uid = urllib.parse.quote(str(user_id), safe="")
+        rows = await asyncio.to_thread(
+            self._request_sync,
+            "GET",
+            f"user_workspaces?user_id=eq.{uid}&select=updates",
+        )
+        if isinstance(rows, list) and rows and isinstance(rows[0].get("updates"), list):
+            return [u for u in rows[0]["updates"] if isinstance(u, dict)]
+        return []
+
     async def save_sync_result(
         self,
         user_id: str,
         *,
-        updates: list[dict[str, Any]],
+        updates: list[dict[str, Any]] | None,
         groups: list[dict[str, Any]],
         last_synced_at: str,
         last_error: str,
         last_sync_status: str,
     ) -> None:
         uid = urllib.parse.quote(str(user_id), safe="")
+        body: dict[str, Any] = {
+            "groups": groups,
+            "last_synced_at": last_synced_at,
+            "last_error": last_error,
+            "last_sync_status": last_sync_status,
+            "sync_lock_until": None,
+        }
+        if updates is not None:
+            body["updates"] = updates
         await asyncio.to_thread(
             self._request_sync,
             "PATCH",
             f"user_workspaces?user_id=eq.{uid}",
-            {
-                "updates": updates,
-                "groups": groups,
-                "last_synced_at": last_synced_at,
-                "last_error": last_error,
-                "last_sync_status": last_sync_status,
-                "sync_lock_until": None,
-            },
+            body,
             "return=minimal",
         )
 
@@ -389,20 +408,25 @@ async def run_background_cron_sync(
             fresh_creds = locked_row.get("credentials") if isinstance(locked_row.get("credentials"), dict) else creds
             fresh_tg = fresh_creds.get("telegram") if isinstance(fresh_creds.get("telegram"), dict) else tg
             fresh_groups = [g for g in (locked_row.get("groups") or []) if isinstance(g, dict)]
-            fresh_updates = [u for u in (locked_row.get("updates") or []) if isinstance(u, dict)]
-            open_items = [
-                {
-                    "id": u.get("id"),
-                    "group_id": u.get("group_id"),
-                    "kind": u.get("kind", "info"),
-                    "subject": u.get("subject"),
-                    "due_date": u.get("due_date"),
-                    "due_time": u.get("due_time"),
-                    "title": u.get("title", ""),
-                }
-                for u in fresh_updates
-                if not u.get("dismissed_at") and u.get("status") != "done"
-            ]
+            cached_updates: list[dict[str, Any]] | None = None
+
+            async def _load_open_items() -> list[dict[str, Any]]:
+                nonlocal cached_updates
+                if cached_updates is None:
+                    cached_updates = await client.fetch_user_updates(user_id)
+                return [
+                    {
+                        "id": u.get("id"),
+                        "group_id": u.get("group_id"),
+                        "kind": u.get("kind", "info"),
+                        "subject": u.get("subject"),
+                        "due_date": u.get("due_date"),
+                        "due_time": u.get("due_time"),
+                        "title": u.get("title", ""),
+                    }
+                    for u in cached_updates
+                    if not u.get("dismissed_at") and u.get("status") != "done"
+                ]
 
             sync_res = await sync_stateless_groups(
                 api_id=int(fresh_tg["apiId"]),
@@ -421,15 +445,25 @@ async def run_background_cron_sync(
                     }
                     for g in fresh_groups
                 ],
-                open_items=open_items,
+                open_items=[],
                 base_settings=settings,
                 timezone_name=str(locked_row.get("timezone") or settings.timezone),
                 mode="auto",
+                load_open_items=_load_open_items,
             )
 
-            merged_updates, merged_groups = merge_sync_into_workspace(fresh_updates, fresh_groups, sync_res)
+            extracted_items = sync_res.get("items") or []
+            extracted_len = len(extracted_items)
+            if extracted_len > 0:
+                if cached_updates is None:
+                    cached_updates = await client.fetch_user_updates(user_id)
+                merged_updates: list[dict[str, Any]] | None
+                merged_updates, merged_groups = merge_sync_into_workspace(cached_updates, fresh_groups, sync_res)
+            else:
+                merged_updates = None
+                _, merged_groups = merge_sync_into_workspace([], fresh_groups, sync_res)
+
             synced_at_iso = str(sync_res.get("last_synced_at") or datetime.now(UTC).isoformat())
-            extracted_len = len(sync_res.get("items") or [])
             groups_synced = int(sync_res.get("groups_synced") or len(enabled_groups))
             await client.save_sync_result(
                 user_id,

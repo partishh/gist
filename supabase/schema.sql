@@ -84,3 +84,10 @@ create trigger trg_touch_user_workspaces
 --   );
 --   $$
 -- );
+--
+-- -- Prune old pg_cron execution logs daily so free 500 MB DB storage stays clean
+-- select cron.schedule(
+--   'gist-prune-cron-logs',
+--   '0 3 * * *',
+--   $$delete from cron.job_run_details where end_time < now() - interval '3 days';$$
+-- );

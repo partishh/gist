@@ -48,6 +48,22 @@ export function rowToLocalWorkspace(
   }
 }
 
+export async function fetchCloudSyncTimestamp(
+  client: SupabaseClient,
+  userId: string
+): Promise<string | null> {
+  const { data, error } = await client
+    .from('user_workspaces')
+    .select('last_synced_at')
+    .eq('user_id', userId)
+    .maybeSingle()
+
+  if (error) {
+    throw error
+  }
+  return data ? String(data.last_synced_at || '') : null
+}
+
 export async function fetchCloudWorkspace(
   client: SupabaseClient,
   userId: string
