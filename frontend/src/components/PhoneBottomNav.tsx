@@ -1,4 +1,5 @@
 import { CalendarDays, Home, Search, Settings } from 'lucide-react'
+import { createPortal } from 'react-dom'
 
 export type PhoneTabKey = 'home' | 'search' | 'calendar' | 'settings'
 
@@ -33,7 +34,7 @@ export function PhoneBottomNav({
     { key: 'settings', label: 'Settings', icon: Settings, onClick: onSelectSettings },
   ]
 
-  return (
+  const navEl = (
     <nav aria-label="Phone navigation" className="phone-bottom-nav">
       <div
         className="mx-auto grid w-full max-w-[540px] gap-1"
@@ -62,4 +63,9 @@ export function PhoneBottomNav({
       </div>
     </nav>
   )
+
+  if (typeof document !== 'undefined') {
+    return createPortal(navEl, document.body)
+  }
+  return navEl
 }

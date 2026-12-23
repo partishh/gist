@@ -1987,8 +1987,8 @@
   }
 
   .glass-shell {
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 
   .glass-card {
