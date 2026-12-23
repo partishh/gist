@@ -1863,11 +1863,11 @@
     max(12px, env(safe-area-inset-left));
 }
 
-/* Tablets & large phones (640px - 899px): pair Today/Clock & Calendar with matching heights */
+/* Tablets & large phones (640px - 899px): pair Today/Clock & Calendar when both visible */
 @media (min-width: 640px) and (max-width: 899px) {
   .tablet-widgets-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
     gap: 12px;
     align-items: stretch;
   }
@@ -1942,14 +1942,93 @@
   }
 }
 
-/* Phones (<= 639px): compact inner padding, swipeable section bar, safe-area padding & no iOS zoom */
+.phone-bottom-nav {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 40;
+  border-top: 1px solid var(--theme-panel-border);
+  background: var(--theme-panel-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 -8px 28px var(--theme-shadow-color);
+  padding:
+    6px
+    max(12px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
+}
+
+/* Phone viewports: (max-width: 899px) or (max-height: 579px) with coarse pointer (landscape) */
+@media (max-width: 899px), ((max-height: 579px) and (pointer: coarse)) {
+  html,
+  body {
+    overflow-x: clip;
+    max-width: 100%;
+  }
+
+  .app-shell-grid {
+    gap: 12px;
+    padding:
+      max(10px, env(safe-area-inset-top))
+      max(10px, env(safe-area-inset-right))
+      calc(86px + env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-left));
+  }
+
+  .mobile-tabs-scroll {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    max-width: 100%;
+    padding-bottom: 2px;
+  }
+
+  .mobile-tabs-scroll::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ui-input-shell {
+    height: auto;
+    min-height: 44px;
+  }
+
+  .ui-rail {
+    height: auto;
+    min-height: 44px;
+  }
+
+  button:not([role="switch"]),
+  select,
+  [role="button"]:not([role="switch"]) {
+    min-height: 44px;
+  }
+
+  button[aria-label="Open connections"],
+  button[aria-label="Close settings"],
+  button[aria-label="Close connections"],
+  button[aria-label="Dismiss notification"] {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* Phones (<= 639px): compact horizontal gutters & rounded corners */
 @media (max-width: 639px) {
   .app-shell-grid {
     gap: 12px;
     padding:
       max(8px, env(safe-area-inset-top))
       max(8px, env(safe-area-inset-right))
-      max(18px, env(safe-area-inset-bottom))
+      calc(84px + env(safe-area-inset-bottom))
       max(8px, env(safe-area-inset-left));
   }
 
@@ -1967,38 +2046,24 @@
   .glass-card {
     border-radius: 16px;
   }
-
-  .mobile-tabs-scroll {
-    display: flex;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    max-width: 100%;
-    padding-bottom: 2px;
-  }
-
-  .mobile-tabs-scroll::-webkit-scrollbar {
-    display: none;
-  }
-
-  input,
-  select,
-  textarea {
-    font-size: 16px;
-  }
 }
 
-/* Touch devices: comfortable tap height for controls */
+/* Non-phone touch devices (e.g. tablet landscape >= 900px) */
 @media (hover: none) and (pointer: coarse) {
-  button,
+  button:not([role="switch"]),
   select,
-  [role="button"] {
-    min-height: 40px;
+  [role="button"]:not([role="switch"]) {
+    min-height: 44px;
   }
 }
 
 @media (prefers-reduced-transparency: reduce) {
+  .phone-bottom-nav {
+    background: var(--theme-panel-solid);
+    border-color: var(--theme-border);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
   .glass-shell {
     background: var(--theme-surface-soft);
     backdrop-filter: none;

@@ -20,6 +20,8 @@ interface FilterBarProps {
   availableSenders: string[]
   availableGroups?: MonitoredGroup[]
   searchRef: React.RefObject<HTMLInputElement | null>
+  isPhone?: boolean
+  phoneSearchOpen?: boolean
   onChange: (next: Partial<FilterState>) => void
   onClearAll: () => void
 }
@@ -125,12 +127,15 @@ export function FilterBar({
   availableSenders,
   availableGroups = [],
   searchRef,
+  isPhone = false,
+  phoneSearchOpen = true,
   onChange,
   onClearAll,
 }: FilterBarProps) {
   const [popoverOpen, setPopoverOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
 
+  const showSearchField = !isPhone || phoneSearchOpen
   const enabledGroups = availableGroups.filter((g) => g.enabled)
   const selectedGroupObj = enabledGroups.find((g) => g.id === filters.groupId) || null
 
@@ -141,9 +146,17 @@ export function FilterBar({
     (filters.sender ? 1 : 0) +
     (filters.groupId ? 1 : 0)
 
+  const hiddenQueryActive = Boolean(isPhone && !phoneSearchOpen && filters.q.trim())
+
   // Search and kind are already visible in their own controls, so chips cover the rest.
-  const hasChips = secondaryFilterCount > 0 || Boolean(filters.selectedDate)
+  const hasChips = secondaryFilterCount > 0 || Boolean(filters.selectedDate) || hiddenQueryActive
   const hasAnyFilter = hasChips || filters.kind !== 'all' || Boolean(filters.q.trim())
+
+  useEffect(() => {
+    if (!isPhone || !phoneSearchOpen) return
+    const timer = window.setTimeout(() => searchRef.current?.focus(), 30)
+    return () => window.clearTimeout(timer)
+  }, [isPhone, phoneSearchOpen, searchRef])
 
   useEffect(() => {
     if (!popoverOpen) return
@@ -174,34 +187,36 @@ export function FilterBar({
     <div ref={containerRef} className="space-y-2.5">
       {/* Row 1: search + horizon */}
       <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
-        <div className="ui-input-shell relative flex h-[40px] min-w-0 flex-1 items-center rounded-xl">
-          <Search
-            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--theme-ink-muted)]"
-            aria-hidden="true"
-          />
-          <input
-            ref={searchRef}
-            type="search"
-            aria-label="Search updates"
-            value={filters.q}
-            onChange={(e) => onChange({ q: e.target.value })}
-            placeholder="Search updates"
-            className="h-full w-full bg-transparent pl-10 pr-10 text-[13.5px] text-[var(--theme-ink)] placeholder:text-[var(--theme-ink-subtle)]"
-          />
-          {!filters.q && (
-            <kbd
+        {showSearchField && (
+          <div className="ui-input-shell relative flex h-[40px] min-w-0 flex-1 items-center rounded-xl">
+            <Search
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--theme-ink-muted)]"
               aria-hidden="true"
-              className="pointer-events-none absolute right-3 hidden rounded-md border border-[var(--theme-border)] bg-[var(--theme-surface-soft)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--theme-ink-subtle)] sm:block"
-            >
-              /
-            </kbd>
-          )}
-        </div>
+            />
+            <input
+              ref={searchRef}
+              type="search"
+              aria-label="Search updates"
+              value={filters.q}
+              onChange={(e) => onChange({ q: e.target.value })}
+              placeholder="Search updates"
+              className="h-full w-full bg-transparent pl-10 pr-10 text-[13.5px] text-[var(--theme-ink)] placeholder:text-[var(--theme-ink-subtle)]"
+            />
+            {!filters.q && (
+              <kbd
+                aria-hidden="true"
+                className="pointer-events-none absolute right-3 hidden rounded-md border border-[var(--theme-border)] bg-[var(--theme-surface-soft)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--theme-ink-subtle)] sm:block"
+              >
+                /
+              </kbd>
+            )}
+          </div>
+        )}
 
         <div
           role="group"
           aria-label="Date range"
-          className="ui-rail grid h-[40px] shrink-0 grid-cols-2 items-center sm:inline-flex"
+          className={`ui-rail grid h-[40px] shrink-0 grid-cols-2 items-center ${showSearchField ? 'sm:inline-flex' : 'w-full sm:w-auto sm:inline-flex'}`}
         >
           {SCOPE_OPTIONS.map((o) => (
             <button
@@ -222,7 +237,7 @@ export function FilterBar({
         <div
           role="group"
           aria-label="Filter by type"
-          className="ui-rail inline-flex h-[38px] max-w-full items-center gap-0.5 overflow-x-auto"
+          className="mobile-tabs-scroll ui-rail inline-flex h-[38px] min-w-0 max-w-full items-center gap-0.5 overflow-x-auto"
         >
           {KIND_CHIPS.map((c) => (
             <button
@@ -378,6 +393,11 @@ export function FilterBar({
       {/* Active filter chips (only what isn't already visible above) */}
       {hasChips && (
         <div className="flex flex-wrap items-center gap-1.5">
+          {hiddenQueryActive && (
+            <Chip tone="active" onRemove={() => onChange({ q: '' })}>
+              Search: {filters.q}
+            </Chip>
+          )}
           {filters.selectedDate && (
             <Chip tone="active" onRemove={() => onChange({ selectedDate: null })}>
               {formatChipDate(filters.selectedDate)}

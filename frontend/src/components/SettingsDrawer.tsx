@@ -82,6 +82,11 @@ interface SettingsDrawerProps {
   onChangeTheme: (theme: ThemeId) => void
   analogClockEnabled: boolean
   onToggleAnalogClock: () => void
+  isPhone?: boolean
+  phoneShowCalendar?: boolean
+  onTogglePhoneCalendar?: () => void
+  phoneShowGreeting?: boolean
+  onTogglePhoneGreeting?: () => void
   onChangeTimezone: (tz: string) => void
   onImportBackup: (rawJson: string) => void
   onClearWorkspace: () => void
@@ -169,6 +174,38 @@ function ConnectionRow({
   )
 }
 
+function PreferenceSwitchRow({
+  label,
+  checked,
+  onToggle,
+}: {
+  label: string
+  checked: boolean
+  onToggle: () => void
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-t border-[var(--theme-border-subtle)] pt-3">
+      <span className="text-[13px] font-medium text-[var(--theme-ink)]">{label}</span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        onClick={onToggle}
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 cursor-pointer ${
+          checked ? 'bg-[var(--theme-accent)]' : 'bg-[var(--theme-chip-active-bg)]'
+        }`}
+      >
+        <span
+          className={`inline-block h-5 w-5 rounded-full bg-[var(--theme-surface-elevated)] shadow-xs transition-transform duration-200 ${
+            checked ? 'translate-x-5' : 'translate-x-0'
+          }`}
+        />
+      </button>
+    </div>
+  )
+}
+
 export function SettingsDrawer({
   open,
   workspace,
@@ -176,6 +213,11 @@ export function SettingsDrawer({
   onChangeTheme,
   analogClockEnabled,
   onToggleAnalogClock,
+  isPhone = false,
+  phoneShowCalendar = false,
+  onTogglePhoneCalendar,
+  phoneShowGreeting = false,
+  onTogglePhoneGreeting,
   onChangeTimezone,
   onImportBackup,
   onClearWorkspace,
@@ -396,27 +438,25 @@ export function SettingsDrawer({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-3 border-t border-[var(--theme-border-subtle)] pt-3">
-                    <span className="text-[13px] font-medium text-[var(--theme-ink)]">Analog clock</span>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={analogClockEnabled}
-                      aria-label="Analog clock"
-                      onClick={onToggleAnalogClock}
-                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 cursor-pointer ${
-                        analogClockEnabled
-                          ? 'bg-[var(--theme-accent)]'
-                          : 'bg-[var(--theme-chip-active-bg)]'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-5 w-5 rounded-full bg-[var(--theme-surface-elevated)] shadow-xs transition-transform duration-200 ${
-                          analogClockEnabled ? 'translate-x-5' : 'translate-x-0'
-                        }`}
-                      />
-                    </button>
-                  </div>
+                  <PreferenceSwitchRow
+                    label="Analog clock"
+                    checked={analogClockEnabled}
+                    onToggle={onToggleAnalogClock}
+                  />
+                  {isPhone && onTogglePhoneCalendar && (
+                    <PreferenceSwitchRow
+                      label="Show calendar"
+                      checked={phoneShowCalendar}
+                      onToggle={onTogglePhoneCalendar}
+                    />
+                  )}
+                  {isPhone && onTogglePhoneGreeting && (
+                    <PreferenceSwitchRow
+                      label="Show greeting summary"
+                      checked={phoneShowGreeting}
+                      onToggle={onTogglePhoneGreeting}
+                    />
+                  )}
                 </div>
               </section>
 

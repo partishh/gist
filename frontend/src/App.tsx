@@ -28,9 +28,11 @@ import { AuthGate } from './components/AuthGate'
 import { ConnectionsModal } from './components/ConnectionsModal'
 import { FilterBar, type FilterState } from './components/FilterBar'
 import { MiniCalendarCard } from './components/MiniCalendarCard'
+import { PhoneBottomNav, type PhoneTabKey } from './components/PhoneBottomNav'
 import { SettingsDrawer, type ThemeId } from './components/SettingsDrawer'
 import { TodaySummaryCard } from './components/TodaySummaryCard'
 import { type EditFieldsPayload, UpdateRow } from './components/UpdateRow'
+import { useIsPhone } from './hooks/useIsPhone'
 import {
   fetchCloudSyncTimestamp,
   fetchCloudWorkspace,
@@ -212,6 +214,14 @@ function GistDashboard({ supabase, authUser, onSignOut }: GistDashboardProps) {
   }>({ open: false, tab: 'telegram' })
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [mobileCalendarOpen, setMobileCalendarOpen] = useState(false)
+  const isPhone = useIsPhone()
+  const [phoneShowCalendar, setPhoneShowCalendar] = useState(() =>
+    loadBoolPref('gist_phone_show_calendar', false)
+  )
+  const [phoneShowGreeting, setPhoneShowGreeting] = useState(() =>
+    loadBoolPref('gist_phone_show_greeting', false)
+  )
+  const [phoneSearchOpen, setPhoneSearchOpen] = useState(false)
   const [nowTick, setNowTick] = useState(() => new Date())
 
   useEffect(() => {
@@ -898,6 +908,33 @@ function GistDashboard({ supabase, authUser, onSignOut }: GistDashboardProps) {
     })
   }
 
+  const handleTogglePhoneCalendar = () => {
+    setPhoneShowCalendar((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem('gist_phone_show_calendar', next ? '1' : '0')
+      } catch {
+        // Ignore storage quota errors
+      }
+      if (!next) {
+        setMobileCalendarOpen(false)
+      }
+      return next
+    })
+  }
+
+  const handleTogglePhoneGreeting = () => {
+    setPhoneShowGreeting((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem('gist_phone_show_greeting', next ? '1' : '0')
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next
+    })
+  }
+
   // Global keyboard navigation & shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -964,72 +1001,71 @@ function GistDashboard({ supabase, authUser, onSignOut }: GistDashboardProps) {
   const iconBtn =
     'inline-flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl ui-btn-tonal'
 
+  const showSidebarGreeting = !isPhone || phoneShowGreeting
+  const showSidebarCalendar = !isPhone || (phoneShowCalendar && mobileCalendarOpen)
+  const showSidebar = showSidebarGreeting || showSidebarCalendar
+  const phoneActiveTab: PhoneTabKey = settingsOpen
+    ? 'settings'
+    : phoneSearchOpen
+      ? 'search'
+      : phoneShowCalendar && mobileCalendarOpen
+        ? 'calendar'
+        : 'home'
+
   return (
     <div className="min-h-dvh w-full app-viewport glass-shell">
       <div className="w-full min-h-dvh app-shell-grid">
-        {/* Left sidebar: clock + calendar */}
-        <aside className="flex flex-col gap-3.5 app-sidebar-scroll">
-          <div className="flex flex-col gap-3.5 tablet-widgets-grid">
-            {analogClockEnabled ? (
-              <AnalogClockCard
-                timezone={timezone}
-                overdueCount={counts.overdue}
-                dueTodayCount={counts.due_today}
-                urgentCount={counts.urgent}
-                onFilterOverdue={() => {
-                  updateFilters({ selectedDate: null, urgentOnly: false, scope: 'focused' })
-                }}
-                onFilterToday={() => {
-                  updateFilters({ selectedDate: formatIsoInTz(new Date(), timezone) })
-                }}
-                onFilterUrgent={() => {
-                  updateFilters({ urgentOnly: !filters.urgentOnly })
-                }}
-              />
-            ) : (
-              <TodaySummaryCard
-                timezone={timezone}
-                overdueCount={counts.overdue}
-                dueTodayCount={counts.due_today}
-                urgentCount={counts.urgent}
-                onFilterOverdue={() => {
-                  updateFilters({ selectedDate: null, urgentOnly: false, scope: 'focused' })
-                }}
-                onFilterToday={() => {
-                  updateFilters({ selectedDate: formatIsoInTz(new Date(), timezone) })
-                }}
-                onFilterUrgent={() => {
-                  updateFilters({ urgentOnly: !filters.urgentOnly })
-                }}
-              />
-            )}
+        {/* Left sidebar: clock + calendar (omitted cleanly on phone when both toggles are off) */}
+        {showSidebar && (
+          <aside className="flex flex-col gap-3.5 app-sidebar-scroll">
+            <div className="flex flex-col gap-3.5 tablet-widgets-grid">
+              {showSidebarGreeting &&
+                (analogClockEnabled ? (
+                  <AnalogClockCard
+                    timezone={timezone}
+                    overdueCount={counts.overdue}
+                    dueTodayCount={counts.due_today}
+                    urgentCount={counts.urgent}
+                    onFilterOverdue={() => {
+                      updateFilters({ selectedDate: null, urgentOnly: false, scope: 'focused' })
+                    }}
+                    onFilterToday={() => {
+                      updateFilters({ selectedDate: formatIsoInTz(new Date(), timezone) })
+                    }}
+                    onFilterUrgent={() => {
+                      updateFilters({ urgentOnly: !filters.urgentOnly })
+                    }}
+                  />
+                ) : (
+                  <TodaySummaryCard
+                    timezone={timezone}
+                    overdueCount={counts.overdue}
+                    dueTodayCount={counts.due_today}
+                    urgentCount={counts.urgent}
+                    onFilterOverdue={() => {
+                      updateFilters({ selectedDate: null, urgentOnly: false, scope: 'focused' })
+                    }}
+                    onFilterToday={() => {
+                      updateFilters({ selectedDate: formatIsoInTz(new Date(), timezone) })
+                    }}
+                    onFilterUrgent={() => {
+                      updateFilters({ urgentOnly: !filters.urgentOnly })
+                    }}
+                  />
+                ))}
 
-            {/* Mobile calendar toggle (< 640px) */}
-            <div className="flex sm:hidden items-center justify-between gap-2">
-              <SyncPill syncing={syncing} label={syncAgeLabel} error={statusInfo.last_error} />
-              <button
-                type="button"
-                data-active={mobileCalendarOpen || Boolean(filters.selectedDate)}
-                onClick={() => setMobileCalendarOpen((v) => !v)}
-                aria-expanded={mobileCalendarOpen}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-medium ui-btn-tonal"
-              >
-                <CalendarDays className="h-3.5 w-3.5" />
-                <span>{mobileCalendarOpen ? 'Hide calendar' : 'Calendar'}</span>
-              </button>
+              {showSidebarCalendar && (
+                <MiniCalendarCard
+                  timezone={timezone}
+                  selectedDate={filters.selectedDate}
+                  dateMeta={counts.date_meta}
+                  undatedCount={counts.undated}
+                  onSelectDate={(iso) => updateFilters({ selectedDate: iso, scope: 'all' })}
+                />
+              )}
             </div>
-
-            <div className={mobileCalendarOpen ? 'block' : 'hidden sm:block'}>
-              <MiniCalendarCard
-                timezone={timezone}
-                selectedDate={filters.selectedDate}
-                dateMeta={counts.date_meta}
-                undatedCount={counts.undated}
-                onSelectDate={(iso) => updateFilters({ selectedDate: iso, scope: 'all' })}
-              />
-            </div>
-          </div>
-        </aside>
+          </aside>
+        )}
 
         {/* Main pane */}
         <main className="flex min-w-0 flex-1 flex-col rounded-[22px] glass-panel p-3.5 sm:p-5 app-main-pane">
@@ -1098,7 +1134,6 @@ function GistDashboard({ supabase, authUser, onSignOut }: GistDashboardProps) {
                   syncing={syncing}
                   label={syncAgeLabel}
                   error={statusInfo.last_error}
-                  className="hidden sm:inline-flex"
                 />
 
                 <div className="ml-auto flex items-center gap-1.5 lg:ml-0">
@@ -1111,15 +1146,17 @@ function GistDashboard({ supabase, authUser, onSignOut }: GistDashboardProps) {
                   >
                     <Link2 className="h-4 w-4" aria-hidden="true" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setSettingsOpen(true)}
-                    title="Settings"
-                    aria-label="Open settings"
-                    className={iconBtn}
-                  >
-                    <Settings className="h-4 w-4" aria-hidden="true" />
-                  </button>
+                  {!isPhone && (
+                    <button
+                      type="button"
+                      onClick={() => setSettingsOpen(true)}
+                      title="Settings"
+                      aria-label="Open settings"
+                      className={iconBtn}
+                    >
+                      <Settings className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => void handleSyncNow()}
@@ -1146,6 +1183,8 @@ function GistDashboard({ supabase, authUser, onSignOut }: GistDashboardProps) {
                 availableSenders={counts.senders}
                 availableGroups={statusInfo.monitored_groups}
                 searchRef={searchRef}
+                isPhone={isPhone}
+                phoneSearchOpen={phoneSearchOpen}
                 onChange={updateFilters}
                 onClearAll={clearAllFilters}
               />
@@ -1226,7 +1265,11 @@ function GistDashboard({ supabase, authUser, onSignOut }: GistDashboardProps) {
                   animate={{ opacity: 1, y: 0 }}
                   exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
                   transition={{ duration: reducedMotion ? 0 : 0.2, ease: EASE }}
-                  className="fixed left-3 right-3 sm:left-auto sm:right-5 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40"
+                  className={`fixed left-3 right-3 sm:left-auto sm:right-5 z-40 ${
+                    isPhone
+                      ? 'bottom-[calc(76px+env(safe-area-inset-bottom))]'
+                      : 'bottom-[max(1rem,env(safe-area-inset-bottom))]'
+                  }`}
                 >
                   <div className="flex items-center justify-between gap-3 rounded-2xl bg-[var(--theme-accent)] py-2.5 pl-4 pr-2.5 text-[12.5px] font-medium text-[var(--theme-accent-ink)] shadow-xl sm:max-w-sm">
                     <span className="min-w-0 truncate">{toast.message}</span>
@@ -1551,6 +1594,11 @@ function GistDashboard({ supabase, authUser, onSignOut }: GistDashboardProps) {
         onChangeTheme={setTheme}
         analogClockEnabled={analogClockEnabled}
         onToggleAnalogClock={handleToggleAnalogClock}
+        isPhone={isPhone}
+        phoneShowCalendar={phoneShowCalendar}
+        onTogglePhoneCalendar={handleTogglePhoneCalendar}
+        phoneShowGreeting={phoneShowGreeting}
+        onTogglePhoneGreeting={handleTogglePhoneGreeting}
         onChangeTimezone={(tz) => updateWorkspace((prev) => ({ ...prev, timezone: tz }))}
         onImportBackup={(rawJson) => {
           const imported = importWorkspaceBackup(workspaceRef.current, rawJson)
@@ -1572,6 +1620,34 @@ function GistDashboard({ supabase, authUser, onSignOut }: GistDashboardProps) {
         onSignOut={onSignOut}
         onClose={() => setSettingsOpen(false)}
       />
+
+      {isPhone && (
+        <PhoneBottomNav
+          activeTab={phoneActiveTab}
+          showCalendarTab={phoneShowCalendar}
+          onSelectHome={() => {
+            setSettingsOpen(false)
+            setPhoneSearchOpen(false)
+            setMobileCalendarOpen(false)
+            window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' })
+          }}
+          onSelectSearch={() => {
+            setSettingsOpen(false)
+            setMobileCalendarOpen(false)
+            setPhoneSearchOpen(true)
+            window.setTimeout(() => searchRef.current?.focus(), 40)
+          }}
+          onSelectCalendar={() => {
+            setSettingsOpen(false)
+            setPhoneSearchOpen(false)
+            setMobileCalendarOpen((prev) => !prev)
+            window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' })
+          }}
+          onSelectSettings={() => {
+            setSettingsOpen(true)
+          }}
+        />
+      )}
     </div>
   )
 }
