@@ -241,6 +241,7 @@ function GistDashboard({ supabase, authUser, onSignOut }: GistDashboardProps) {
   }, [])
 
   const searchRef = useRef<HTMLInputElement | null>(null)
+  const viewportRef = useRef<HTMLDivElement | null>(null)
   const toastTimerRef = useRef<number | null>(null)
   const syncingRef = useRef(false)
   const backoffUntilRef = useRef(0)
@@ -1015,7 +1016,7 @@ function GistDashboard({ supabase, authUser, onSignOut }: GistDashboardProps) {
         : 'home'
 
   return (
-    <div className="min-h-dvh w-full app-viewport glass-shell">
+    <div ref={viewportRef} className="min-h-dvh w-full app-viewport glass-shell">
       <div className="w-full min-h-dvh app-shell-grid">
         {/* Left sidebar: clock + calendar (omitted cleanly on phone when both toggles are off) */}
         {showSidebar && (
@@ -1611,7 +1612,10 @@ function GistDashboard({ supabase, authUser, onSignOut }: GistDashboardProps) {
                     })}
 
                     {/* Quiet footer */}
-                    <motion.div layout={reducedMotion ? false : 'position'} className="pb-4 pt-2">
+                    <motion.div
+                      layout={reducedMotion ? false : 'position'}
+                      className={isPhone ? 'pb-1 pt-2' : 'pb-4 pt-2'}
+                    >
                       <div className="flex items-center justify-center gap-2 text-[12px] text-[var(--theme-ink-muted)] tabular-nums">
                         <CheckCircle2
                           className="h-3.5 w-3.5 shrink-0 text-[var(--theme-accent-mid)]"
@@ -1682,7 +1686,9 @@ function GistDashboard({ supabase, authUser, onSignOut }: GistDashboardProps) {
             setSettingsOpen(false)
             setPhoneSearchOpen(false)
             setMobileCalendarOpen(false)
-            window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' })
+            const behavior = reducedMotion ? 'auto' : 'smooth'
+            viewportRef.current?.scrollTo({ top: 0, behavior })
+            window.scrollTo({ top: 0, behavior })
           }}
           onSelectSearch={() => {
             setSettingsOpen(false)
@@ -1694,7 +1700,9 @@ function GistDashboard({ supabase, authUser, onSignOut }: GistDashboardProps) {
             setSettingsOpen(false)
             setPhoneSearchOpen(false)
             setMobileCalendarOpen((prev) => !prev)
-            window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' })
+            const behavior = reducedMotion ? 'auto' : 'smooth'
+            viewportRef.current?.scrollTo({ top: 0, behavior })
+            window.scrollTo({ top: 0, behavior })
           }}
           onSelectSettings={() => {
             setSettingsOpen(true)

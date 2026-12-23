@@ -725,7 +725,7 @@ export function ConnectionsModal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-7 sm:py-6">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7 sm:py-6">
           {/* ------------------------- TELEGRAM ------------------------- */}
           {tab === 'telegram' && (
             <div className="space-y-4">

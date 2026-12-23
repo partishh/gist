@@ -1946,12 +1946,10 @@
   position: fixed;
   inset-inline: 0;
   bottom: 0;
-  z-index: 40;
-  border-top: 1px solid var(--theme-panel-border);
-  background: var(--theme-panel-bg);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow: 0 -8px 28px var(--theme-shadow-color);
+  z-index: 60;
+  border-top: 1px solid var(--theme-border-subtle);
+  background: var(--theme-panel-solid);
+  box-shadow: 0 -6px 20px var(--theme-shadow-soft);
   padding:
     6px
     max(12px, env(safe-area-inset-right))
@@ -1962,18 +1960,49 @@
 /* Phone viewports: (max-width: 899px) or (max-height: 579px) with coarse pointer (landscape) */
 @media (max-width: 899px), ((max-height: 579px) and (pointer: coarse)) {
   html,
-  body {
-    overflow-x: clip;
+  body,
+  #root {
+    height: 100dvh;
     max-width: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: var(--theme-panel-solid);
+    background-image: none;
+  }
+
+  html,
+  body,
+  button,
+  a,
+  [role="button"],
+  .row-card {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .app-viewport {
+    height: 100dvh;
+    min-height: 100dvh;
+    max-height: 100dvh;
+    overflow-x: clip;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    background: var(--theme-panel-solid);
+    background-image: none;
   }
 
   .app-shell-grid {
+    min-height: 0;
     gap: 12px;
     padding:
       max(12px, env(safe-area-inset-top))
       max(16px, env(safe-area-inset-right))
-      calc(86px + env(safe-area-inset-bottom))
+      calc(68px + max(8px, env(safe-area-inset-bottom)))
       max(16px, env(safe-area-inset-left));
+  }
+
+  .app-main-pane {
+    flex: 0 0 auto;
   }
 
   .app-main-pane.glass-panel {
@@ -1986,9 +2015,43 @@
     -webkit-backdrop-filter: none;
   }
 
-  .glass-shell {
+  .glass-shell,
+  .drawer-surface {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
+  }
+
+  .glass-shell {
+    background: var(--theme-panel-solid);
+  }
+
+  .drawer-surface {
+    background: var(--theme-panel-solid);
+  }
+
+  .sticky-section-header {
+    background: var(--theme-panel-solid);
+  }
+
+  .sticky-section-header-amber {
+    background: color-mix(in srgb, var(--theme-warning-bg) 52%, var(--theme-panel-solid));
+  }
+
+  [data-settings-root],
+  [data-settings-backdrop] {
+    bottom: calc(52px + max(8px, env(safe-area-inset-bottom)));
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  [data-settings-panel] {
+    padding-top: env(safe-area-inset-top);
+    overscroll-behavior: contain;
+  }
+
+  [data-settings-scroll],
+  [data-filters-popover] {
+    overscroll-behavior: contain;
   }
 
   .glass-card {
@@ -2023,6 +2086,44 @@
   select,
   [role="button"]:not([role="switch"]) {
     min-height: 44px;
+  }
+
+  button:not(:disabled):not([role="switch"]),
+  [role="button"]:not([aria-disabled="true"]):not([role="switch"]),
+  .row-card {
+    transition:
+      transform 120ms var(--ease-out-expo),
+      background-color 120ms var(--ease-out-expo),
+      border-color 120ms var(--ease-out-expo),
+      box-shadow 120ms var(--ease-out-expo),
+      opacity 120ms var(--ease-out-expo);
+  }
+
+  button:not(:disabled):not([role="switch"]):active,
+  [role="button"]:not([aria-disabled="true"]):not([role="switch"]):active {
+    transform: scale(0.97);
+  }
+
+  .ui-btn-tonal:not(:disabled):active,
+  .ui-btn-ghost:not(:disabled):active,
+  .phone-bottom-nav-btn:not([aria-current="page"]):active {
+    background-color: var(--theme-surface-tint-hover);
+  }
+
+  .ui-btn-primary:not(:disabled):active,
+  .phone-bottom-nav-btn[aria-current="page"]:active,
+  nav[aria-label="Sections"] button[aria-current="page"]:active {
+    background-color: var(--theme-accent-hover);
+  }
+
+  .row-card:has(> div > button[aria-expanded]:active) {
+    transform: scale(0.97);
+    background-color: var(--theme-surface-soft);
+  }
+
+  .row-card > div > button[aria-expanded]:active {
+    transform: none;
+    background-color: transparent;
   }
 
   button[aria-label="Open connections"],
@@ -2084,6 +2185,12 @@
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+  }
+
+  button:active,
+  [role="button"]:active,
+  .row-card:has(> div > button[aria-expanded]:active) {
+    transform: none !important;
   }
 }
 

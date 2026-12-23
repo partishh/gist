@@ -317,12 +317,14 @@ export function SettingsDrawer({
     <AnimatePresence>
       {open && (
         <div
+          data-settings-root
           className="fixed inset-0 z-50 flex justify-end"
           role="dialog"
           aria-modal="true"
           aria-label="Settings"
         >
           <motion.div
+            data-settings-backdrop
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -333,6 +335,7 @@ export function SettingsDrawer({
           />
 
           <motion.div
+            data-settings-panel
             initial={reduced ? { opacity: 0 } : { x: '100%' }}
             animate={reduced ? { opacity: 1 } : { x: 0 }}
             exit={reduced ? { opacity: 0 } : { x: '100%' }}
@@ -352,7 +355,12 @@ export function SettingsDrawer({
               </button>
             </div>
 
-            <div className="flex-1 space-y-6 overflow-y-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2 sm:px-6">
+            <div
+              data-settings-scroll
+              className={`flex-1 space-y-6 overflow-y-auto overscroll-contain px-5 pt-2 sm:px-6 ${
+                isPhone ? 'pb-5' : 'pb-[max(1.5rem,env(safe-area-inset-bottom))]'
+              }`}
+            >
               {/* Connections */}
               <section className="space-y-2">
                 <SectionTitle>Connections</SectionTitle>
